@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StoryCheckCLI</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#193939;background:#f6f4ee;font:16px/1.55 system-ui}main{width:min(1100px,93%);margin:auto;padding:36px 0}
+header,article,aside{padding:clamp(16px,3vw,36px);border-radius:18px;margin-bottom:20px;background:white}
+header{background:#103d40;color:#faf6e8}small,b{font: bold 12px/1.6 monospace;letter-spacing:.12em;text-transform:uppercase}
+h1,h2{font:normal clamp(32px,5vw,60px)/1.15 Georgia;margin:12px 0}h2{font-size:32px}h3{margin:22px 0 8px}
+header small{color:#9cdbcf}p{margin:8px 0}aside{border-left:5px solid #be4c31}aside p{padding:6px;background:#fff4ec}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.grid>div{background:#eef4f0;padding:12px;border-radius:8px}
+svg{display:block;width:100%;height:140px;background:linear-gradient(90deg,#eef4f0 33.333%,#f6f4ee 0 66.666%,#eef4f0 0);margin-top:16px}
+.heat{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:4px;margin:16px 0}
+a{display:grid;place-items:center;height:44px;text-decoration:none;border-radius:5px;font-weight:bold}
+.flag{box-shadow:inset 0 -5px #ed6338}li{padding:7px 12px;font:19px/1.5 Georgia;scroll-margin-top:20px}li:target{background:#fce6ae}
+li small{color:#547373;margin-right:12px}figure{position:relative;margin:12px 0}img{width:100%;display:block;border-radius:10px}
+figure:after{content:"";position:absolute;inset:0 33.333%;border-inline:2px dashed #fffc;pointer-events:none}
+span{position:absolute;transform:translate(-50%,-50%);background:#103d40;color:white;border:2px solid white;border-radius:50%;width:32px;text-align:center;z-index:1}
+@media(max-width:550px){.grid>div{padding:5px;font-size:13px}ol{padding-left:20px}}
+</style>
+<main></main>
+<script>
+const data=__DATA__;
+const root=document.querySelector('main');
+function add(parent,tag,text='',cls=''){
+ const el=document.createElement(tag);el.textContent=text;el.className=cls;parent.append(el);return el
+}
+const pct=x=>x==null?'Insufficient data':(100*x).toFixed(1)+'%';
+const head=add(root,'header');
+add(head,'small','StoryCheckCLI   /   Draft review');
+add(head,'h1',data.world.title);
+add(head,'p',data.scenes.length+(data.scenes.length===1?' scene   ·   ':' scenes   ·   ')+data.scenes.reduce((n,s)=>n+s.rows.length,0)+' sentences   ·   '+data.findings.length+' findings');
+if(data.findings.length){
+ const panel=add(root,'aside');add(panel,'b','Review queue');
+ for(const f of data.findings)add(panel,'p',f.scene+' / '+f.kind+'   ·   '+f.message)
+}
+data.scenes.forEach(({name,rows,rhythm:r},index)=>{
+ const art=add(root,'article');
+ add(art,'small','Scene '+(index+1)+'   /   Sentence rhythm');add(art,'h2',name);
+ const stats=add(art,'div','','grid');
+ r.means.forEach((m,i)=>{const box=add(stats,'div');add(box,'b',['Opening','Middle','Ending'][i]);add(box,'div',m==null?'—':m.toFixed(1)+' words avg')});
+ const peak=rows.reduce((a,b)=>Math.max(a,b.words),1);
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 1000 140');svg.setAttribute('preserveAspectRatio','none');
+ const xy=rows.map((s,i)=>[(i+.5)*1000/rows.length,132-120*s.words/peak]);
+ svg.innerHTML='<polyline fill="none" stroke="#16786f" stroke-width="3" vector-effect="non-scaling-stroke" points="'+xy.join(' ')+'"/>';
+ art.append(svg);
+ add(art,'h3','Three-cycle fit   ·   '+pct(r.cycles[2]));
+ add(art,'p','Share of sentence-length variation explained by a sine wave at each frequency. Three cycles need at least 12 sentences. This cannot establish authorship.');
+ add(art,'b',r.cycles.map((v,i)=>(i+1)+'× '+pct(v)).join('   /   '));
+ add(art,'h3','Sentence heatmap');
+ add(art,'p','Select a cell to read it. Darker teal means more words (peak '+peak+'). Orange marks a finding. ◆ marks three punctuation groups ('+r.triples+').');
+ const heat=add(art,'div','','heat');
+ const list=add(art,'ol');
+ const hits=new Set(data.findings.filter(f=>f.section===index+1).map(f=>f.sentence));
+ rows.forEach((s,i)=>{
+ const id='s'+index+'-'+i;
+ const a=add(heat,'a',String(i+1)+(s.parts===3?' ◆':''),hits.has(i+1)?'flag':'');
+ a.href='#'+id;a.title=s.words+' words · '+s.text;
+ const light=94-68*s.words/peak;
+ a.style.background='hsl(175 46% '+light+'%)';a.style.color=light<46?'white':'#102929';
+ const li=add(list,'li');li.id=id;add(li,'small','L'+s.line+' · '+s.words+'w');li.append(s.text)
+ });
+});
+for(const [name,v] of Object.entries(data.world.views)){
+ const art=add(root,'article');add(art,'small','Camera view   /   Left to right');add(art,'h2',name);
+ add(art,'p',v.camera+' '+v.details);
+ const rev=data.reviews[name];
+ const grid=add(art,'div','','grid');
+ v.columns.forEach((c,i)=>add(grid,'div',(i+1)+' · '+c));
+ if(!rev){add(art,'p','No image review supplied.');continue}
+ const fig=add(art,'figure');const img=add(fig,'img');img.src=rev.image;img.alt=name;
+ v.columns.forEach((c,i)=>{const pt=rev.points[c];if(!pt)return;
+ const dot=add(fig,'span',i+1);dot.title=c;dot.style.left=100*pt[0]+'%';dot.style.top=100*pt[1]+'%'});
+ add(art,'p','Reviewer marks and observations · '+Object.entries(rev.observations).map(([k,v])=>k+' = '+v).join('   /   '));
+}
+</script></html>
+

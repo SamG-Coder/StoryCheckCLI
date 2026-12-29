@@ -1,0 +1,8 @@
+/target
+/out
+/examples
+/local
+*.png
+*.jpg
+*.jpeg
+*.webp
