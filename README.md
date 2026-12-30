@@ -43,6 +43,40 @@ The solver orders anchors on each axis, reducing the preferred separation when n
 
 The Rust modules in `src/projection/` separate ordering (`solve.rs`), z-buffer drawing (`raster.rs`), geometry (`shapes.rs`) and PNG encoding (`export.rs`). The existing `maps` and `check` commands keep their text-based depth charts and skip raster rendering.
 
+## Compare generated images with the projected depth
+
+Generate a wide image from each scene's prose separately. Keep framing close to 16:9. For an independent comparison, withhold the Stage B render from the generator. StoryCheckCLI runs depth inference locally and does not call an image generator.
+
+The optional `ort` feature uses the FP32 [Depth Anything V2 Small ONNX export](https://huggingface.co/onnx-community/depth-anything-v2-small/blob/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model.onnx). Provide that model and an absolute path to a trusted [ONNX Runtime](https://onnxruntime.ai/) CPU library (tested with 1.23). The normal build can compare precomputed 16-bit maps without loading a runtime.
+
+    cargo build --locked --release --features ort
+    $env:ORT_DYLIB_PATH = 'C:\path\to\onnxruntime.dll'
+    ./target/release/storycheck.exe depth story.md projected
+    ./target/release/storycheck.exe estimate model.onnx inferred frame.png
+    ./target/release/storycheck.exe compare review.json comparison
+
+Pass multiple PNG or JPEG files with distinct stems to reuse one session. For quicker iterations place `--fast` before the first filename. On 16:9 frames it uses 518 × 294 instead of 924 × 518. Both sizes preserve complete 14-pixel model patches. Small objects may lose detail. Each output is a per-image relative proximity PNG, with larger samples closer and zero reserved for missing data.
+
+Create review.json as a list of views. Paths below are relative to the review file. Use the one-based section in projection.json and exact object names. Optional points are manually reviewed [x,y] positions normalised to the image from the top left. Mark an interior pixel on each visible object and omit objects you cannot identify.
+
+~~~json
+[
+  {
+    "projection": "projected/projection.json",
+    "section": 1,
+    "image": "frame.png",
+    "depth": "inferred/frame.depth.png",
+    "points": {"tree": [0.32, 0.47]}
+  }
+]
+~~~
+
+Use a dedicated output folder separate from the inputs. Open comparison/index.html with its review folders alongside it. The viewer copies the source image and both raw maps and adds a signed rank difference PNG. The shadow lift affects display only. Numerical results are in comparison.json.
+
+- Landmark scoring uses the median nonzero proximity in a 5 × 5 patch. Pairs with projected distance separation below 0.01 are skipped. Observed differences below 0.01 are uncertain. Conflicting, default, unresolved and unmarked objects are excluded. Pairs compare Stage B estimates, including inferred orderings. The CLI does not identify objects or certify absence.
+- Pixel scoring resizes the observed map to the projection grid without registering objects. It compares equal frame coordinates using Spearman correlation with tied midranks and reports mean absolute rank gap. Only nonzero samples with Stage B confidence at least 144 count. The row baseline predicts nearer pixels towards the bottom on the same mask. A high correlation may reflect shared framing alone. Zero coverage or constant ranks cannot yield a correlation.
+- Orange means nearer in the image-derived ranking and blue means farther. Colour saturates at half the rank range. Dark pixels are excluded. Aspect ratios must agree within 3%. No result measures physical distance.
+
 ## Full review
 
 Use stable Rust with edition 2024 support. Create a UTF-8 world.json containing `{"title":"Draft"}` and save your prose in story.md. From the project directory in PowerShell run

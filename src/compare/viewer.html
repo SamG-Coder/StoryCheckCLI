@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StoryCheckCLI · Depth comparison</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10191d;color:#f1f3ee;font:15px/1.45 system-ui}main{max-width:1400px;margin:auto;padding:26px}
+header,nav,.stats{display:flex;align-items:center;flex-wrap:wrap;gap:12px}header{justify-content:space-between}
+h1{font:38px Georgia;margin:6px 0 15px}small,figcaption{color:#8dd5c6;font:600 12px monospace;letter-spacing:1.5px;text-transform:uppercase}
+button,select{background:#243337;border:1px solid #476064;border-radius:7px;color:inherit;font:inherit;padding:7px 14px;cursor:pointer}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}figure{margin:0;min-width:0}img{width:100%;display:block;aspect-ratio:16/9;border-radius:7px}
+figcaption{margin:12px 0 8px}.frame{position:relative}span{position:absolute;transform:translate(-50%,-50%);border:2px solid white;border-radius:50%;color:white;background:#17453d;width:25px;text-align:center;font:bold 14px/21px system-ui;box-shadow:0 0 4px #000}
+.hide span{display:none}.stats{justify-content:space-between;padding:12px 17px;background:#1c2b30;border-radius:9px;color:#c5d4d4}
+b{font-size:20px;color:white;margin-left:8px}p{color:#bdcdce}em{font-style:normal;color:#ffad85}strong{color:#90e1d0}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:8px;border-bottom:1px solid #34464a}
+.lift #observed{filter:url(#lift)}h2{font:24px Georgia}
+@media(max-width:760px){main{padding:14px}.grid{grid-template-columns:1fr}table{font-size:13px}}
+</style>
+<svg width="0" height="0" style="position:absolute"><filter id="lift" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="gamma" amplitude="1" exponent=".4"/><feFuncG type="gamma" amplitude="1" exponent=".4"/><feFuncB type="gamma" amplitude="1" exponent=".4"/></feComponentTransfer></filter></svg>
+<main class="lift">
+<header><div><small>StoryCheckCLI / Depth comparison</small><h1></h1></div>
+<nav><select aria-label="Scene"></select><button id="marks">Toggle marks</button><button id="gamma">Show raw estimate</button></nav></header>
+<div class="stats"></div>
+<div class="grid">
+<figure><figcaption>01 · Generated image</figcaption><div class="frame"><img id="source" alt="Generated scene"></div></figure>
+<figure><figcaption id="obs">02 · Estimated proximity / lifted shadows</figcaption><img id="observed" alt="Image depth"></figure>
+<figure><figcaption>03 · Projected from prose / raw</figcaption><img id="expected" alt="Text depth"></figure>
+<figure><figcaption>04 · Difference in depth rank</figcaption><img id="difference" alt="Rank differences"></figure>
+</div>
+<p>White is near on both depth maps. In the difference map, <em>orange is closer</em> and <strong style="color:#78adff">blue is farther</strong> in the image estimate. Light grey means similar ranks. Dark areas are excluded.</p>
+<div class="grid"><div><h2>Reviewed landmarks</h2><table><thead><tr><th>Object</th><th>Text distance</th><th>Image proximity</th><th>Status</th></tr></thead><tbody id="points"></tbody></table></div>
+<div><h2>Expected near → far</h2><table><tbody id="pairs"></tbody></table></div></div>
+<p>Text distance increases away from the viewer. Model proximity increases towards the viewer. Compare ordering only. The baseline uses image row alone to predict proximity on the same pixels. Correlations range from −1 to 1. A dash means insufficient evidence.</p>
+</main>
+<script>
+const data=__DATA__,q=s=>document.querySelector(s);
+function add(parent,tag,text){const el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
+const select=q('select');
+data.forEach((s,i)=>add(select,'option',(i+1)+' · '+s.scene));
+const fmt=x=>x==null?'—':x.toFixed(3);
+function render(){
+ const s=data[select.selectedIndex],m=s.score,stats=q('.stats');
+ q('h1').textContent=s.scene;
+ stats.replaceChildren();
+ const agree=s.pairs.filter(p=>p.status==='agree').length;
+ for(const [label,value] of [['Order agreement',s.pairs.length?agree+' / '+s.pairs.length:'—'],['Spearman ρ',fmt(m.spearman)],['Row baseline',fmt(m.vertical_baseline)],['Scored area',(100*m.fraction).toFixed(1)+'%']])add(add(stats,'div',label),'b',value);
+ for(const k of ['source','observed','expected','difference'])q('#'+k).src=s.folder+'/'+(k==='source'?s.image:k+'.png');
+ document.querySelectorAll('span').forEach(n=>n.remove());q('#points').replaceChildren();q('#pairs').replaceChildren();
+ Object.entries(s.landmarks).forEach(([name,v],i)=>{
+   if(v.point){const dot=add(q('.frame'),'span',i+1);dot.title=name;dot.style.left=v.point[0]*100+'%';dot.style.top=v.point[1]*100+'%'}
+   const row=add(q('#points'),'tr','');
+   for(const text of [(i+1)+' · '+name,fmt(v.expected),fmt(v.proximity),v.state])add(row,'td',text);
+ });
+ for(const p of s.pairs){const row=add(q('#pairs'),'tr','');add(row,'td',p.near+' → '+p.far);add(add(row,'td',''),p.status==='agree'?'strong':'em',p.status)}
+ if(!s.pairs.length)add(add(q('#pairs'),'tr',''),'td','No eligible pairs. Check the landmark status.');
+}
+select.onchange=render;q('#marks').onclick=()=>q('main').classList.toggle('hide');
+q('#gamma').onclick=()=>{const on=q('main').classList.toggle('lift');q('#gamma').textContent=on?'Show raw estimate':'Lift shadows';q('#obs').textContent='02 · Estimated proximity / '+(on?'lifted shadows':'raw')};
+render();
+</script></html>
