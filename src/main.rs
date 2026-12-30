@@ -1,3 +1,5 @@
+mod depth;
+mod heatmap;
 mod rhythm;
 mod world;
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -7,7 +9,7 @@ use std::{env, error::Error, fs, path::Path};
 use world::{Finding, Reviews, World};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-const HELP: &str = "StoryCheckCLI\n  storycheck brief WORLD.json\n  storycheck check WORLD.json STORY.md OUTPUT_DIR [REVIEW.json] [--strict]\nUse # Scene headings to select named camera views. Strict mode exits 1 for findings, errors exit 2.";
+const HELP: &str = "StoryCheckCLI\n  storycheck maps STORY.md OUTPUT_DIR\n  storycheck brief WORLD.json\n  storycheck check WORLD.json STORY.md OUTPUT_DIR [REVIEW.json] [--strict]\nUse # Scene headings to select named camera views. Strict mode exits 1 for findings, errors exit 2.";
 
 #[derive(Serialize)]
 struct Scene {
@@ -27,19 +29,30 @@ fn analyze(world: World, story: &str, reviews: Reviews) -> Result<Report> {
     let rules = world.rules()?;
     let mut findings = world.check_images(&reviews)?;
     let mut sections: Vec<(String, Vec<Sentence>)> = vec![];
-    for (i, line) in story.lines().enumerate() {
-        let line = line.trim();
+    let mut lines = story.lines().enumerate().peekable();
+    while let Some((i, raw)) = lines.next() {
+        let line = raw.trim();
         if let Some(name) = line.strip_prefix("# ") {
             sections.push((name.trim().to_owned(), vec![]));
         } else if !line.is_empty() {
             if sections.is_empty() {
                 sections.push(("Story".into(), vec![]))
             }
+            let mut paragraph = line.to_owned();
+            while let Some(&(_, next)) = lines.peek() {
+                let next = next.trim();
+                if next.is_empty() || next.starts_with("# ") {
+                    break;
+                }
+                paragraph.push('\n');
+                paragraph.push_str(next);
+                lines.next();
+            }
             sections
                 .last_mut()
                 .unwrap()
                 .1
-                .extend(rhythm::sentences(i + 1, line));
+                .extend(rhythm::sentences(i + 1, &paragraph));
         }
     }
     let mut scenes = vec![];
@@ -134,6 +147,26 @@ fn run() -> Result<bool> {
     match args.as_slice() {
         [] => println!("{HELP}"),
         [arg] if arg == "--help" || arg == "-h" => println!("{HELP}"),
+        [cmd, story, out] if cmd == "maps" => {
+            let title = Path::new(story)
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            let world = World {
+                title,
+                facts: vec![],
+                views: Default::default(),
+            };
+            let prose = fs::read_to_string(story)?;
+            let report = analyze(world, prose.trim_start_matches('\u{feff}'), Reviews::new())?;
+            fs::create_dir_all(out)?;
+            heatmap::write_maps(&report, Path::new(out))?;
+            println!(
+                "{} scenes · {out}/heatmap.svg · {out}/depth.svg",
+                report.scenes.len()
+            );
+        }
         [cmd, file] if cmd == "brief" => {
             let world: World = read_json(file)?;
             world.rules()?;
@@ -153,6 +186,7 @@ fn run() -> Result<bool> {
             let html = render(&report, base)?;
             let dir = Path::new(out);
             fs::create_dir_all(dir)?;
+            heatmap::write_maps(&report, dir)?;
             fs::write(
                 dir.join("report.json"),
                 serde_json::to_string_pretty(&report)?,

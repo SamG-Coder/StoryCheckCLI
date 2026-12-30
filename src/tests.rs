@@ -52,3 +52,28 @@ fn html_escapes_prose() {
     .unwrap();
     assert_eq!(page.matches("</script>").count(), 1);
 }
+
+#[test]
+fn wrapped_dialogue_keeps_titles_and_line_numbers() {
+    let rows = rhythm::sentences(5, "“Dr. Smith\npaid 2.50!”\nMrs. Lee agreed.");
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].text, "“Dr. Smith paid 2.50!”");
+    assert_eq!(rows[1].line, 7);
+}
+#[test]
+fn fact_can_span_wrapped_lines() {
+    let report = sample("# Yard\nThe gate was made\nof wood.\n# Yard\nThe gate was made of iron.");
+    assert_eq!(report.findings.len(), 1);
+    assert_eq!(report.findings[0].section, Some(1));
+}
+
+#[test]
+fn windows_stop_at_scene_boundaries() {
+    let report = sample(&format!(
+        "# Yard\n{}\n# Yard\n{}",
+        "Word. ".repeat(16),
+        "Word. ".repeat(14)
+    ));
+    assert_eq!(report.scenes[0].rhythm.windows_15, vec![0., 0.]);
+    assert!(report.scenes[1].rhythm.windows_15.is_empty());
+}

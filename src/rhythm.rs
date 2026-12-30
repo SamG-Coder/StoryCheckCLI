@@ -3,6 +3,8 @@ use std::f64::consts::TAU;
 
 #[derive(Serialize)]
 pub struct Sentence {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub depth: Vec<crate::depth::Cue>,
     pub line: usize,
     pub text: String,
     pub words: usize,
@@ -10,30 +12,91 @@ pub struct Sentence {
     pub third: usize,
 }
 
-pub fn sentences(line: usize, prose: &str) -> impl Iterator<Item = Sentence> + '_ {
-    prose
-        .split_inclusive(['.', '?', '!'])
-        .map(str::trim)
-        .filter(|s| s.chars().any(char::is_alphanumeric))
-        .map(move |s| Sentence {
-            line,
-            text: s.to_owned(),
-            third: 0,
-            words: s
-                .split_whitespace()
-                .filter(|w| w.chars().any(char::is_alphanumeric))
-                .count(),
-            parts: s
-                .split([',', ';', '—'])
-                .filter(|p| p.chars().any(char::is_alphanumeric))
-                .count(),
-        })
+/// Parse one paragraph while retaining the physical line where each sentence starts.
+pub fn sentences(mut line: usize, prose: &str) -> Vec<Sentence> {
+    let mut rows = Vec::new();
+    let mut start = 0;
+    let mut chars = prose.char_indices().peekable();
+    while let Some((i, ch)) = chars.next() {
+        if !matches!(ch, '.' | '?' | '!') {
+            continue;
+        }
+        let mut end = i + 1;
+        let next = &prose[end..];
+        if ch == '.' {
+            let title = prose[start..i]
+                .rsplit(|c: char| !c.is_alphabetic())
+                .next()
+                .unwrap_or("");
+            if !next.trim().is_empty()
+                && matches!(
+                    title,
+                    "Mr" | "Mrs"
+                        | "Ms"
+                        | "Dr"
+                        | "Prof"
+                        | "St"
+                        | "Rev"
+                        | "Capt"
+                        | "Col"
+                        | "Gen"
+                        | "Lt"
+                )
+            {
+                continue;
+            }
+            if next.starts_with(|c: char| c.is_ascii_digit())
+                && prose[..i].ends_with(|c: char| c.is_ascii_digit())
+            {
+                continue;
+            }
+        }
+        // Keep terminal punctuation and closing quotation marks with the speaker.
+        while let Some(&(offset, c)) = chars.peek() {
+            if !matches!(c, '.' | '!' | '?' | '”' | '’' | '"' | ')' | ']') {
+                break;
+            }
+            end = offset + c.len_utf8();
+            chars.next();
+        }
+        append_sentence(&mut rows, &mut line, &prose[start..end]);
+        start = end;
+    }
+    append_sentence(&mut rows, &mut line, &prose[start..]);
+    rows
 }
 
+fn append_sentence(rows: &mut Vec<Sentence>, line: &mut usize, raw: &str) {
+    let trimmed = raw.trim_start();
+    let first = *line + raw[..raw.len() - trimmed.len()].matches('\n').count();
+    *line += raw.matches('\n').count();
+    let text = trimmed.split_whitespace().collect::<Vec<_>>().join(" ");
+    let words = text
+        .split_whitespace()
+        .filter(|w| w.chars().any(char::is_alphanumeric))
+        .count();
+    if words == 0 {
+        return;
+    }
+    let parts = text
+        .split([',', ';', '—'])
+        .filter(|p| p.chars().any(char::is_alphanumeric))
+        .count();
+    rows.push(Sentence {
+        depth: crate::depth::extract(&text),
+        line: first,
+        text,
+        words,
+        parts,
+        third: 0,
+    });
+}
 #[derive(Serialize)]
 pub struct Rhythm {
     pub means: [Option<f64>; 3],
     pub cycles: Vec<f64>,
+    /// Three-cycle fit for each consecutive 15-sentence passage, in reading order.
+    pub windows_15: Vec<f64>,
     pub triples: usize,
 }
 
@@ -51,6 +114,10 @@ pub fn analyze(rows: &mut [Sentence]) -> Rhythm {
     Rhythm {
         means,
         cycles: spectrum(&lengths),
+        windows_15: lengths
+            .windows(15)
+            .map(|window| spectrum(window)[2])
+            .collect(),
         triples: rows.iter().filter(|r| r.parts == 3).count(),
     }
 }

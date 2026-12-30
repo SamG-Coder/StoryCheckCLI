@@ -17,7 +17,7 @@ figure:after{content:"";position:absolute;inset:0 33.333%;border-inline:2px dash
 span{position:absolute;transform:translate(-50%,-50%);background:#103d40;color:white;border:2px solid white;border-radius:50%;width:32px;text-align:center;z-index:1}
 @media(max-width:550px){.grid>div{padding:5px;font-size:13px}ol{padding-left:20px}}
 </style>
-<main></main>
+<main id="top"></main>
 <script>
 const data=__DATA__;
 const root=document.querySelector('main');
@@ -33,8 +33,42 @@ if(data.findings.length){
  const panel=add(root,'aside');add(panel,'b','Review queue');
  for(const f of data.findings)add(panel,'p',f.scene+' / '+f.kind+'   ·   '+f.message)
 }
+if(data.scenes.length>1){
+ const overview=add(root,'article');
+ add(overview,'h2','Chapter map');
+ add(overview,'p','Select a chapter to jump to its chart. Darker cells show a stronger three-cycle fit across the chapter.');
+ const map=add(overview,'div','','heat');
+ data.scenes.forEach((s,i)=>{
+   const score=s.rhythm.cycles[2];
+   const link=add(map,'a',i+1);
+   link.href='#chapter-'+i;
+   link.title=s.name+' · '+pct(score);
+   const light=score==null?96:94-68*Math.sqrt(score);
+   link.style.background=score==null?'#eee':'hsl(175 46% '+light+'%)';
+   link.style.color=light<46?'white':'#102929';
+ });
+ const peaks=data.scenes.flatMap((s,i)=>s.rhythm.windows_15.map((score,j)=>({score,i,j})));
+ if(peaks.length){
+   add(overview,'h3','Strongest 15-sentence passages');
+   add(overview,'p','Each passage is compared with a three-cycle wave. Searching many overlapping passages can produce high scores by chance.');
+   const chosen=[];
+   for(const p of peaks.sort((a,b)=>b.score-a.score)){
+     if(chosen.some(q=>q.i===p.i && Math.abs(q.j-p.j)<15))continue;
+     chosen.push(p);
+     const link=add(overview,'a',data.scenes[p.i].name+' · '+(p.j+1)+'–'+(p.j+15)+' · '+pct(p.score));
+     link.href='#s'+p.i+'-'+p.j;
+     link.style.cssText='color:#126960;justify-content:start;text-decoration:underline';
+     if(chosen.length===5)break;
+   }
+ }
+}
 data.scenes.forEach(({name,rows,rhythm:r},index)=>{
  const art=add(root,'article');
+ art.id='chapter-'+index;
+ if(data.scenes.length>1){
+   const back=add(art,'a','↑ Chapter map');
+   back.href='#top';back.style.cssText='float:right;color:#126960';
+ }
  add(art,'small','Scene '+(index+1)+'   /   Sentence rhythm');add(art,'h2',name);
  const stats=add(art,'div','','grid');
  r.means.forEach((m,i)=>{const box=add(stats,'div');add(box,'b',['Opening','Middle','Ending'][i]);add(box,'div',m==null?'—':m.toFixed(1)+' words avg')});
@@ -58,7 +92,8 @@ data.scenes.forEach(({name,rows,rhythm:r},index)=>{
  a.href='#'+id;a.title=s.words+' words · '+s.text;
  const light=94-68*s.words/peak;
  a.style.background='hsl(175 46% '+light+'%)';a.style.color=light<46?'white':'#102929';
- const li=add(list,'li');li.id=id;add(li,'small','L'+s.line+' · '+s.words+'w');li.append(s.text)
+ const li=add(list,'li');li.id=id;add(li,'small','L'+s.line+' · '+s.words+'w');li.append(s.text);
+ if(s.depth) add(li,'small','  '+s.depth.map(c=>c.layer+' · '+c.phrase).join(' / '));
  });
 });
 for(const [name,v] of Object.entries(data.world.views)){
