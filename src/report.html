@@ -62,7 +62,7 @@ if(data.scenes.length>1){
    }
  }
 }
-data.scenes.forEach(({name,rows,rhythm:r},index)=>{
+data.scenes.forEach(({name,rows,rhythm:r,graph},index)=>{
  const art=add(root,'article');
  art.id='chapter-'+index;
  if(data.scenes.length>1){
@@ -70,6 +70,17 @@ data.scenes.forEach(({name,rows,rhythm:r},index)=>{
    back.href='#top';back.style.cssText='float:right;color:#126960';
  }
  add(art,'small','Scene '+(index+1)+'   /   Sentence rhythm');add(art,'h2',name);
+ if(graph.edges.length){
+   add(art,'h3','Spatial relationships');
+   for(const e of graph.edges){
+     const t=e.target;
+     const dest=t.kind==='observer'?'observer':t.kind==='object'?t.name:(t.candidates.join(' or ')||t.word)+' ?';
+     const link=add(art,'a','L'+e.line+' · '+e.subject+' → '+e.relation+' → '+dest+(e.conflict_with?' · conflicts with S'+e.conflict_with:''));
+     link.href='#s'+index+'-'+(e.sentence-1);
+     link.title=e.evidence;
+     link.style.cssText='display:block;height:auto;margin:6px 0;padding:10px 14px;color:#153f40;background:'+(e.conflict_with?'#ffe0d6':t.kind==='unresolved'?'#ffedc7':'#ddf0e9');
+   }
+ }
  const stats=add(art,'div','','grid');
  r.means.forEach((m,i)=>{const box=add(stats,'div');add(box,'b',['Opening','Middle','Ending'][i]);add(box,'div',m==null?'—':m.toFixed(1)+' words avg')});
  const peak=rows.reduce((a,b)=>Math.max(a,b.words),1);

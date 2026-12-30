@@ -1,4 +1,5 @@
 mod depth;
+mod graph;
 mod heatmap;
 mod rhythm;
 mod world;
@@ -9,10 +10,11 @@ use std::{env, error::Error, fs, path::Path};
 use world::{Finding, Reviews, World};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-const HELP: &str = "StoryCheckCLI\n  storycheck maps STORY.md OUTPUT_DIR\n  storycheck brief WORLD.json\n  storycheck check WORLD.json STORY.md OUTPUT_DIR [REVIEW.json] [--strict]\nUse # Scene headings to select named camera views. Strict mode exits 1 for findings, errors exit 2.";
+const HELP: &str = "StoryCheckCLI\n  storycheck maps STORY.md OUTPUT_DIR\n  storycheck graph STORY.md OUTPUT_DIR\n  storycheck brief WORLD.json\n  storycheck check WORLD.json STORY.md OUTPUT_DIR [REVIEW.json] [--strict]\nUse # Scene headings to select named camera views. Strict mode exits 1 for findings, errors exit 2.";
 
 #[derive(Serialize)]
 struct Scene {
+    graph: graph::Graph,
     name: String,
     rows: Vec<Sentence>,
     rhythm: Rhythm,
@@ -26,6 +28,10 @@ struct Report {
 }
 
 fn analyze(world: World, story: &str, reviews: Reviews) -> Result<Report> {
+    process(world, story, reviews, true)
+}
+
+fn process(world: World, story: &str, reviews: Reviews, extract_layout: bool) -> Result<Report> {
     let rules = world.rules()?;
     let mut findings = world.check_images(&reviews)?;
     let mut sections: Vec<(String, Vec<Sentence>)> = vec![];
@@ -94,7 +100,31 @@ fn analyze(world: World, story: &str, reviews: Reviews) -> Result<Report> {
                 }
             }
         }
+        let graph = if extract_layout {
+            graph::Graph::extract(&rows, world.views.get(&name))
+        } else {
+            graph::Graph::default()
+        };
+        for edge in &graph.edges {
+            if let Some(previous) = edge.conflict_with {
+                findings.push(Finding {
+                    kind: "layout",
+                    scene: name.clone(),
+                    section: Some(scenes.len() + 1),
+                    sentence: Some(edge.sentence),
+                    message: format!(
+                        "Line {} · {} {} {} conflicts with sentence {}",
+                        edge.line,
+                        edge.subject,
+                        edge.relation,
+                        edge.target.label(),
+                        previous
+                    ),
+                });
+            }
+        }
         scenes.push(Scene {
+            graph,
             name,
             rhythm: rhythm::analyze(&mut rows),
             rows,
@@ -147,7 +177,7 @@ fn run() -> Result<bool> {
     match args.as_slice() {
         [] => println!("{HELP}"),
         [arg] if arg == "--help" || arg == "-h" => println!("{HELP}"),
-        [cmd, story, out] if cmd == "maps" => {
+        [cmd, story, out] if cmd == "maps" || cmd == "graph" => {
             let title = Path::new(story)
                 .file_stem()
                 .unwrap_or_default()
@@ -159,8 +189,28 @@ fn run() -> Result<bool> {
                 views: Default::default(),
             };
             let prose = fs::read_to_string(story)?;
-            let report = analyze(world, prose.trim_start_matches('\u{feff}'), Reviews::new())?;
+            let report = process(
+                world,
+                prose.trim_start_matches('\u{feff}'),
+                Reviews::new(),
+                cmd == "graph",
+            )?;
             fs::create_dir_all(out)?;
+            if cmd == "graph" {
+                graph::write(&report, Path::new(out))?;
+                let edges = report.scenes.iter().flat_map(|s| &s.graph.edges);
+                let unresolved = edges
+                    .clone()
+                    .filter(|e| matches!(e.target, graph::Target::Unresolved { .. }))
+                    .count();
+                println!(
+                    "{} scenes · {} relationships · {unresolved} unresolved · conflicts {} · {out}/graph.svg · {out}/graph.json",
+                    report.scenes.len(),
+                    edges.count(),
+                    report.findings.len()
+                );
+                return Ok(strict && !report.findings.is_empty());
+            }
             heatmap::write_maps(&report, Path::new(out))?;
             println!(
                 "{} scenes · {out}/heatmap.svg · {out}/depth.svg",
@@ -186,6 +236,7 @@ fn run() -> Result<bool> {
             let html = render(&report, base)?;
             let dir = Path::new(out);
             fs::create_dir_all(dir)?;
+            graph::write(&report, dir)?;
             heatmap::write_maps(&report, dir)?;
             fs::write(
                 dir.join("report.json"),

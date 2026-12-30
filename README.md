@@ -11,6 +11,17 @@ Build with `cargo build --release --locked`. Run `./target/release/storycheck.ex
 
 Depth here describes language across the story. A phrase like “on the horizon” suggests a far layer. “Behind the” places one thing relative to another without specifying distance from the viewer. This English phrase list can miss paraphrases or match figurative language. It cannot infer metric distances or pixel geometry. The full report includes the matched phrases in each sentence's optional `depth` array.
 
+## Spatial scene graph
+
+Run `./target/release/storycheck.exe graph story.md out` for a standalone diagram and machine-readable graph. Add `--strict` to exit 1 when two named objects have directly conflicting positions. An unresolved reference alone does not fail the run. The full `check` command also writes these files and links relationships to sentences in the HTML report.
+
+- **graph.svg** shows one arrow per statement, with the supporting sentence underneath. Amber marks unresolved references and red marks conflicts. Read each row from subject to target. The diagram shows relationships, not physical scale.
+- **graph.json** contains an array of sections in reading order. Each graph has objects keyed by lower-case name, with material and colour mentions, and edges with one-based sentence numbers, sentence starting lines and evidence. Targets are named objects, the observer or unresolved references. Candidate names for “it” come from recent objects in the same scene. They are suggestions, never automatic bindings.
+
+Use a separate `# ` heading for every change of viewpoint or arrangement. Each section gets a fresh graph, even if the heading repeats. The parser handles a limited English vocabulary of landmarks, simple descriptive modifiers and common positional phrases. In full reviews the view's column names extend the vocabulary. The view alone never creates an edge.
+
+The checker recognises direct reversals on the left/right, above/below and front/back axes. “A behind B” agrees with “B in front of A”. Movement, indirect cycles, separate objects sharing a name, dialogue and complex clauses can lead to missed or incorrect findings. Inspect the evidence before editing. A sparse graph can mean limited language coverage.
+
 ## Full review
 
 Use stable Rust with edition 2024 support. Create a UTF-8 world.json containing `{"title":"Draft"}` and save your prose in story.md. From the project directory in PowerShell run
