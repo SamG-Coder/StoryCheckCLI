@@ -1,7 +1,7 @@
 #[cfg(feature = "ort")]
 mod estimate;
 mod landmarks;
-mod metrics;
+pub(crate) mod metrics;
 use crate::Result;
 use image::{
     DynamicImage,

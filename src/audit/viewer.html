@@ -1,0 +1,91 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StoryCheckCLI • Continuity review</title>
+<style>
+body{background:#101416;color:#eee8dc;font:16px/1.48 system-ui;margin:3vw auto;width:94%;max-width:1550px}
+h1,h2{font:normal 2rem Georgia;margin:.4em 0}small,h3{font:bold 12px system-ui;letter-spacing:.12em;color:#eaba77;text-transform:uppercase}
+button{color:inherit;background:#22292c;border:1px solid #41494c;padding:7px 12px;cursor:pointer;border-radius:5px}
+button:hover,button.active{border-color:#efbe78;color:#ffcf8a}
+nav{display:flex;gap:6px;overflow:auto;margin:20px 0}nav button{flex:1;min-width:78px;padding:3px}img{display:block;width:100%}
+main{display:grid;grid-template-columns:2fr 1fr;gap:2vw}
+figure{position:relative;margin:12px 0}svg,#layer{position:absolute;inset:0;width:100%;height:100%}
+#layer{opacity:.55;mix-blend-mode:screen}
+article{white-space:pre-wrap;font:18px/1.55 Georgia;margin:1em 0;max-width:74ch}
+aside{background:#1b2124;padding:20px;border-radius:8px}aside div{border-top:1px solid #353d40;padding:5px 0;font-size:14px}
+.warn{color:#ff9982}summary{cursor:pointer;color:#9cdacb}details{margin:12px 0}
+@media(max-width:850px){main{grid-template-columns:1fr}}
+</style>
+<small>StoryCheckCLI &nbsp; / &nbsp; Stage D</small>
+<h1 id="heading"></h1>
+<nav></nav>
+<main><section>
+<div id="tools"></div>
+<figure><img id="photo" alt="Selected frame"><img hidden id="layer" alt=""><svg viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg></figure>
+<details open><summary>Source page</summary><article></article></details>
+</section><aside></aside></main>
+<script>
+const pages=__DATA__;
+const el=s=>document.querySelector(s);
+function add(parent,tag,text,cls=''){
+ const node=document.createElement(tag);
+ node.textContent=text;
+ node.className=cls;
+ parent.append(node);
+ return node;
+}
+let selected=0, mode='Photo';
+pages.forEach((p,i)=>{
+ const btn=add(el('nav'),'button',String(i+1).padStart(2,'0'));
+ const img=new Image();
+ img.src=p.page+'.png';
+ btn.prepend(img);
+ btn.onclick=()=>{selected=i;render()};
+});
+for(const name of ['Photo','Instances','Depth','Landmarks']){
+ add(el('#tools'),'button',name).onclick=()=>{mode=name;render()};
+}
+function render(){
+ const p=pages[selected], side=el('aside'), svg=el('svg');
+ document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('active',i===selected));
+ document.querySelectorAll('#tools button').forEach(b=>b.classList.toggle('active',b.textContent===mode));
+ el('#heading').textContent=p.page+' / '+pages.length+'   ·   '+p.moment;
+ el('article').textContent=p.text;
+ el('#photo').src=p.page+(mode==='Depth'?'.depth.png':'.png');
+ el('#layer').style.display=mode==='Instances'?'block':'none';
+ el('#layer').src=p.page+'.colors.png';
+ svg.replaceChildren();
+ function box([x,y,r,b],color){
+  const rect=document.createElementNS(svg.namespaceURI,'rect');
+  for(const [k,v] of Object.entries({x:x*1000,y:y*1000,width:(r-x)*1000,height:(b-y)*1000,stroke:color,fill:'none','stroke-width':2}))rect.setAttribute(k,v);
+  svg.append(rect);
+ }
+ if(mode==='Instances')p.detections.forEach(o=>box(o.bounds,'#bafae9'));
+ if(mode==='Landmarks'){
+  p.bands.forEach(a=>box(a,'#ffd06a'));
+  for(const [x,y] of Object.values(p.points))box([x-.005,y-.009,x+.005,y+.009],'#60ffd8');
+  for(const [x,y] of p.strokes)box([x-.015,y-.007,x+.015,y+.007],'#ff715c');
+ }
+ side.replaceChildren();
+ const title=t=>add(side,'h3',t);
+ const row=(t,ok=true)=>add(side,'div',t,ok?'':'warn');
+ title('Visual review');
+ add(side,'p',p.note);
+ title('Detector • visible counts');
+ for(const c of p.counts)row(c.label+'   '+c.found+'   /   expected '+c.min+(c.max===c.min?'':'–'+c.max)+(c.ok?'':'   • review'),c.ok);
+ if(p.spatial.length)title('Marked positions + depth');
+ for(const s of p.spatial)row([s.a,s.kind,s.b,' · ',s.status].join(' '),s.status==='agree');
+ if(p.bands.length)row('Pixel scan • '+p.strokes.length+' strokes · '+(p.traits['Stroke side']||'unresolved'));
+ if(p.continuity.length)title('Compared with first appearance');
+ for(const c of p.continuity)row(c.name+' · p'+c.prior+' · '+(c.ok?'':c.expected+' → ')+c.observed,c.ok);
+ if(p.fit)row('Screen fit to p'+p.align_to+' · '+p.fit.shared.length+' points · '+(p.fit.rms_frame_width*100).toFixed(2)+'% RMS width');
+ const list=add(side,'details','');
+ add(list,'summary',p.detections.length+' detections · score / proximity');
+ p.detections.forEach((o,i)=>add(list,'div',o.label+' · '+o.score.toFixed(2)+' / '+(p.proximity[i]?.toFixed(2)??'unknown')));
+ const annotations=add(side,'details','');
+ add(annotations,'summary','Traits and landmark coordinates');
+ for(const [k,v] of Object.entries({...p.traits,...p.points}))add(annotations,'div',k+' · '+v);
+ add(side,'p','Traits and green points are reviewer annotations. Red strokes are measured inside amber search areas. Brighter depth is nearer.');
+}
+render();
+</script>

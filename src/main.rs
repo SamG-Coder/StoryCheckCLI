@@ -1,3 +1,4 @@
+mod audit;
 mod compare;
 mod depth;
 mod graph;
@@ -12,7 +13,7 @@ use std::{env, error::Error, fs, path::Path};
 use world::{Finding, Reviews, World};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-const HELP: &str = "StoryCheckCLI\n  storycheck compare REVIEW.json OUTPUT_DIR\n  storycheck estimate MODEL.onnx OUTPUT_DIR [--fast] IMAGE...\n  storycheck maps STORY.md OUTPUT_DIR\n  storycheck graph STORY.md OUTPUT_DIR\n  storycheck depth STORY.md OUTPUT_DIR [--strict]\n  storycheck brief WORLD.json\n  storycheck check WORLD.json STORY.md OUTPUT_DIR [REVIEW.json] [--strict]\nUse # Scene headings to select named camera views. Strict mode exits 1 for findings, errors exit 2.";
+const HELP: &str = "StoryCheckCLI\n  storycheck audit PLAN.json OUTPUT_DIR\n  storycheck segment MODEL.onnx OUTPUT_DIR IMAGE...\n  storycheck compare REVIEW.json OUTPUT_DIR\n  storycheck estimate MODEL.onnx OUTPUT_DIR [--fast] IMAGE...\n  storycheck maps STORY.md OUTPUT_DIR\n  storycheck graph STORY.md OUTPUT_DIR\n  storycheck depth STORY.md OUTPUT_DIR [--strict]\n  storycheck brief WORLD.json\n  storycheck check WORLD.json STORY.md OUTPUT_DIR [REVIEW.json] [--strict]\nUse # Scene headings to select named camera views. Strict mode exits 1 for findings, errors exit 2.";
 
 #[derive(Serialize)]
 struct Scene {
@@ -177,6 +178,11 @@ fn run() -> Result<bool> {
         args.pop();
     }
     match args.as_slice() {
+        [cmd, plan, out] if cmd == "audit" => audit::run(plan, out)?,
+        #[cfg(feature = "ort")]
+        [cmd, model, out, paths @ ..] if cmd == "segment" && !paths.is_empty() => {
+            audit::segment::run(model, out, paths)?
+        }
         [cmd, file, out] if cmd == "compare" => compare::run(file, out)?,
         [cmd, model, out, paths @ ..] if cmd == "estimate" && !paths.is_empty() => {
             compare::estimate(model, out, paths)?

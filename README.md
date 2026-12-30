@@ -108,6 +108,26 @@ Append --strict to check to exit 1 for any finding. Otherwise successful checks 
 - English patterns include “Mara’s eyes were green”, “the timber bridge”, “the bridge was made of timber” and “the bridge stood right of the boathouse”. Matching ignores case. Unlisted values, synonyms, indirect descriptions and pronouns can slip through. Quotes, negation, ambiguous adjectives and changes over time can cause false alarms. Check each flagged sentence. Zero findings only means the configured checks found no conflicts.
 - The image grid tests horizontal thirds. Vertical coordinates control marker placement. Depth, visibility behind objects, world geometry and real-world factual accuracy remain outside the prototype.
 
+## Stage D · Page continuity
+
+Build with `cargo build --release --features ort` and set ORT_DYLIB_PATH as for Stage C. Use a trusted YOLOv8n-seg COCO ONNX export with 640-square RGB input and raw boxes [1,116,N] followed by mask prototypes [1,32,160,160]. Models are supplied separately. Check their licence before use.
+
+    storycheck segment segment.onnx work work/1.png work/2.png
+    storycheck estimate depth.onnx work --fast work/1.png work/2.png
+    storycheck audit work/plan.json work/report
+
+The first two commands batch inference and cache results beside the PNG frames. Rerun both when a frame changes. The last command works without ORT. It writes audit.json and an offline index.html with the story and images in a separate directory. Treat that directory as private if the story is private.
+
+The plan contains a story path relative to the plan and an ordered pages array. Split the UTF-8 story with form feeds (U+000C). Each page needs frame (PNG stem), moment (title) and note (reviewer observations). Optional fields are
+
+- counts maps detector labels to inclusive [min,max] visible counts. Use [0,0] for prohibited objects. Check alerts visually because the detector can miss or mislabel objects.
+- traits maps recurring names to observed strings. Each nonempty value is compared with the first observation. Use distinct names for different time periods.
+- points maps landmark names to [x,y] in 0–1 coordinates from the upper left. Each relations entry is [name,operator,name] with left, above or nearer. Nearer uses relative depth within one frame.
+- align_to selects an earlier page by number starting at 1. At least three shared landmarks allow a 2D similarity fit. Residuals include perspective and annotation error. This does not recover a 3D camera.
+- bands lists disjoint [left,top,right,bottom] search boxes for thin light strokes on dark timber. Supply points named "screen L" and "screen R". The scan measures stroke count and side. Highlighted edges can cause false positives.
+
+The mask PNG uses one-based detection IDs, zero for background. Proximity is median nonzero depth per visible mask. Reviewers supply expectations, positions and character descriptions. Counts, depth samples and stroke measurements come from the frames.
+
 ## Development
 
     cargo fmt --check
