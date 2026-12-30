@@ -1,6 +1,7 @@
 mod depth;
 mod graph;
 mod heatmap;
+mod projection;
 mod rhythm;
 mod world;
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -10,7 +11,7 @@ use std::{env, error::Error, fs, path::Path};
 use world::{Finding, Reviews, World};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-const HELP: &str = "StoryCheckCLI\n  storycheck maps STORY.md OUTPUT_DIR\n  storycheck graph STORY.md OUTPUT_DIR\n  storycheck brief WORLD.json\n  storycheck check WORLD.json STORY.md OUTPUT_DIR [REVIEW.json] [--strict]\nUse # Scene headings to select named camera views. Strict mode exits 1 for findings, errors exit 2.";
+const HELP: &str = "StoryCheckCLI\n  storycheck maps STORY.md OUTPUT_DIR\n  storycheck graph STORY.md OUTPUT_DIR\n  storycheck depth STORY.md OUTPUT_DIR [--strict]\n  storycheck brief WORLD.json\n  storycheck check WORLD.json STORY.md OUTPUT_DIR [REVIEW.json] [--strict]\nUse # Scene headings to select named camera views. Strict mode exits 1 for findings, errors exit 2.";
 
 #[derive(Serialize)]
 struct Scene {
@@ -177,7 +178,7 @@ fn run() -> Result<bool> {
     match args.as_slice() {
         [] => println!("{HELP}"),
         [arg] if arg == "--help" || arg == "-h" => println!("{HELP}"),
-        [cmd, story, out] if cmd == "maps" || cmd == "graph" => {
+        [cmd, story, out] if matches!(cmd.as_str(), "maps" | "graph" | "depth") => {
             let title = Path::new(story)
                 .file_stem()
                 .unwrap_or_default()
@@ -193,9 +194,13 @@ fn run() -> Result<bool> {
                 world,
                 prose.trim_start_matches('\u{feff}'),
                 Reviews::new(),
-                cmd == "graph",
+                cmd != "maps",
             )?;
             fs::create_dir_all(out)?;
+            if cmd == "depth" {
+                let conflicts = projection::write(&report, Path::new(out))?;
+                return Ok(strict && conflicts);
+            }
             if cmd == "graph" {
                 graph::write(&report, Path::new(out))?;
                 let edges = report.scenes.iter().flat_map(|s| &s.graph.edges);

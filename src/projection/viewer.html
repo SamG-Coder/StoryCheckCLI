@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StoryCheckCLI · Depth viewer</title>
+<style>
+*{box-sizing:border-box}body{background:#10181b;color:#e8f0ec;font:15px/1.5 system-ui;margin:0}
+main{max-width:1312px;margin:auto;padding:32px}header,nav{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+header{justify-content:space-between}small{color:#86d5c3;font:600 12px monospace;letter-spacing:2px}
+h1{font:36px Georgia;margin:5px 0 14px}h2{font:23px Georgia;margin:0 0 12px}
+select,button,a{font:inherit;color:inherit;background:#202d31;border:1px solid #415155;border-radius:7px;padding:8px 15px}
+button,a{cursor:pointer}button[aria-pressed=true]{background:#90decb;color:#08231e}
+section{display:grid;grid-template-columns:minmax(0,3fr) minmax(230px,1fr);gap:22px;margin:22px 0}
+aside{background:#19262a;border-radius:10px;padding:18px}img{width:100%;display:block;border-radius:8px}
+p{color:#becbce}article{border-top:1px solid #39464a;padding:10px 0}b{float:right;font-variant-numeric:tabular-nums;color:#a8dece}
+em{color:#ffc394;font-style:normal}a{display:inline-block;text-decoration:none}summary{cursor:pointer}
+@media(max-width:800px){section{display:block}main{padding:16px}aside{margin-top:20px}}
+</style>
+<main>
+<header><div><small>STORYCHECKCLI / DEPTH</small><h1></h1></div><select aria-label="Scene"></select></header>
+<nav></nav>
+<section><div><img alt="Scene buffer"><p id="caption"></p><a download>Save PNG</a></div><aside></aside></section>
+<details><summary>Source evidence</summary><div id="evidence"></div></details>
+</main>
+<script>
+const data=__DATA__;
+const q=s=>document.querySelector(s);
+function add(parent,tag,text){const el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
+q('h1').textContent=data.title;
+const modes={
+ preview:['Preview','Bright objects are near. This preview fills unassigned space below the horizon with an estimated ground plane.'],
+ depth:['Raw depth','16-bit grayscale · White is near, dark is far. Zero marks unknown pixels.'],
+ confidence:['Confidence','Brighter pixels have stronger textual depth cues. These levels describe evidence, not calibrated probabilities.'],
+ unknown:['Unknown','White pixels have no object assignment. All silhouettes and sizes are estimates.'],
+ conflicts:['Conflicts','White marks the full footprints of objects in inconsistent constraint groups, including hidden parts.']
+};
+let mode='preview';
+const select=q('select');
+for(const [i,s] of data.scenes.entries()){
+ const opt=add(select,'option',s.section+' · '+s.scene+(s.folder?'':' (no geometry)'));
+ opt.value=i;opt.disabled=!s.folder;
+}
+select.selectedIndex=data.scenes.findIndex(s=>s.folder);
+for(const [key,[label]] of Object.entries(modes)){
+ const button=add(q('nav'),'button',label);
+ button.dataset.mode=key;button.onclick=()=>{mode=key;show()};
+}
+function show(){
+ const s=data.scenes[select.selectedIndex];
+ if(!s){q('section').textContent='No spatial relationships recognised. Try naming both objects and their positions.';q('nav').replaceChildren();q('details').hidden=true;return}
+ for(const b of document.querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.mode===mode);
+ q('img').src=q('a').href=s.folder+'/'+mode+'.png';
+ q('#caption').textContent=modes[mode][1];
+ const side=q('aside');side.replaceChildren();add(side,'h2','Estimated depth');
+ add(side,'p','Near 0 → Far 1 · '+(100*s.unknown_pixels/data.width/data.height).toFixed(1)+'% unassigned');
+ for(const p of [...s.objects].sort((a,b)=>a.depth-b.depth)){
+   const item=add(side,'article','');add(item,'b',p.depth.toFixed(3));add(item,'strong',p.name);
+   add(item,'div','#'+p.id+' · '+p.depth_basis+' · '+p.shape);
+   if(p.conflicts.length)add(item,'em','Conflict in '+p.conflicts.join(', '));
+   if(p.unresolved)add(item,'em','Unresolved reference');
+   if(!p.visible_pixels)add(item,'div','No visible pixels');
+ }
+ const evidence=q('#evidence');evidence.replaceChildren();
+ for(const line of new Set(s.evidence.map(e=>'L'+e.line+' · '+e.evidence)))add(evidence,'p',line);
+}
+select.onchange=show;show();
+</script></html>

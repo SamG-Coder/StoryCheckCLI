@@ -22,6 +22,27 @@ Use a separate `# ` heading for every change of viewpoint or arrangement. Each s
 
 The checker recognises direct reversals on the left/right, above/below and front/back axes. “A behind B” agrees with “B in front of A”. Movement, indirect cycles, separate objects sharing a name, dialogue and complex clauses can lead to missed or incorrect findings. Inspect the evidence before editing. A sparse graph can mean limited language coverage.
 
+## Render depth images from prose
+
+Run `./target/release/storycheck.exe depth story.md out` and open `out/index.html`. Keep the numbered scene folders beside the viewer. Use a dedicated output folder. A rerun replaces current outputs but leaves older unused scene folders untouched. The viewer and `projection.json` list only the current run. Sections without recognised relationships have no raster output.
+
+This command takes story text alone. Use explicit subjects and anchors, with a separate `# ` heading for each fixed view. The scene graph supplies named objects, source sentences and relative ordering. The renderer chooses a plausible layout, then draws procedural silhouettes into a 960 × 540 software depth buffer. Nearer surfaces win overlapping pixels. No image input, API, model or GPU is required.
+
+| File per scene | Encoding and use |
+| --- | --- |
+| depth.png | 16-bit grayscale. Zero means unknown. For positive samples, normalised distance is `1 - (sample - 1) / 65534`. White is near. |
+| ids.png | 16-bit grayscale. Each visible pixel contains the integer object ID from projection.json. Zero is unassigned. Read raw samples without colour conversion. |
+| preview.png | 8-bit display image. A ground gradient fills gaps below the horizon for orientation. |
+| unknown.png | White wherever the raw buffer has no assigned object. |
+| confidence.png | Categorical depth evidence. 0 unassigned, 16 conflict, 40 unresolved, 64 default, 144 relative, 224 observer cue. These are not probabilities. |
+| conflicts.png | White in the projected footprints of incompatible groups, including occluded portions. |
+
+The manifest records normalised anchors measured from the top left, base depth (0 near to 1 far), shape choice, visible pixel counts, source evidence and conflicts. Foreground, middle distance, far distance and horizon constrain depth to 0.06–0.24, 0.34–0.62, 0.72–0.97 and 0.84–0.97 respectively. These are design choices. Object sizes, forms, horizontal positions and surface variations are estimates. A boat may have a sail and a tower may resemble a lighthouse. Unsupported forms use boxes.
+
+The solver orders anchors on each axis, reducing the preferred separation when needed. It handles front/behind, beyond, left/right and above/below. Other relationships stay in the evidence. Unresolved references never create an ordering constraint. For cycles or incompatible bounds, affected groups fall back to illustrative placements. Append `--strict` to exit 1 for such conflicts after writing the files. Inspect masks and source evidence before treating the projection as a reference.
+
+The Rust modules in `src/projection/` separate ordering (`solve.rs`), z-buffer drawing (`raster.rs`), geometry (`shapes.rs`) and PNG encoding (`export.rs`). The existing `maps` and `check` commands keep their text-based depth charts and skip raster rendering.
+
 ## Full review
 
 Use stable Rust with edition 2024 support. Create a UTF-8 world.json containing `{"title":"Draft"}` and save your prose in story.md. From the project directory in PowerShell run
